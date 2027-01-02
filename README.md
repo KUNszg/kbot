@@ -298,7 +298,6 @@ The website serves these public, read-only endpoints on `https://kunszg.com`:
 | `GET /api/stats`                   | Usage, uptime and message rate          |
 | `GET /api/modules`                 | Online status of each service           |
 | `GET /api/commands`                | Active commands, aliases and usage      |
-| `GET /api/channels`                | Channels with emote tracking            |
 | `GET /api/emotes?search=<channel>` | Emote history for a channel             |
 | `GET /api/user?username=<name>`    | Username history; also accepts `userid` |
 | `GET /api/randomemote`             | Three random emotes                     |

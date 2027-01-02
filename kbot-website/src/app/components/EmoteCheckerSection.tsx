@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   FiSearch,
   FiExternalLink,
@@ -10,6 +10,8 @@ import {
   FiFilter
 } from 'react-icons/fi';
 import Image from 'next/image';
+
+const SUGGESTION_DELAY_MS = 250;
 
 interface Emote {
   ID: number;
@@ -34,7 +36,7 @@ interface LoadEmotesOptions {
 
 export default function EmoteCheckerSection() {
   const [search, setSearch] = useState('');
-  const [monitoredChannels, setMonitoredChannels] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchedChannel, setSearchedChannel] = useState('');
   const [loading, setLoading] = useState(false);
@@ -52,25 +54,35 @@ export default function EmoteCheckerSection() {
   const [activeFilter, setActiveFilter] = useState<EmoteFilter>('all');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const suggestionRef = useRef<HTMLDivElement>(null);
+
+  const searchText = search.trim().toLowerCase();
 
   useEffect(() => {
-    fetch('/api/channels')
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) setMonitoredChannels(data.map(c => c.channel));
-      });
-    const handleClickOutside = (e: MouseEvent) => {
-      if (suggestionRef.current && !suggestionRef.current.contains(e.target as Node))
-        setShowSuggestions(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    if (!showSuggestions) return;
 
-  const filteredChannels = monitoredChannels.filter(c =>
-    c.toLowerCase().includes(search.toLowerCase())
-  );
+    const controller = new AbortController();
+    const timeout = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/channels/suggestions?search=${encodeURIComponent(searchText)}`,
+          { signal: controller.signal }
+        );
+        if (res.ok) setSuggestions(await res.json());
+      } catch (err) {
+        if (!controller.signal.aborted) console.error('Error fetching suggestions:', err);
+      }
+    }, SUGGESTION_DELAY_MS);
+
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [searchText, showSuggestions]);
+
+  // Older suggestions stay visible while new ones load, as long as they still match
+  const visibleSuggestions = showSuggestions
+    ? suggestions.filter(channel => channel.toLowerCase().includes(searchText))
+    : [];
 
   // Applies the given view, filter and page, then loads matching emotes for the channel
   const loadEmotes = async ({
@@ -103,10 +115,10 @@ export default function EmoteCheckerSection() {
     }
   };
 
-  const handleInitialSearch = (e?: React.FormEvent, channelName?: string) => {
-    if (e) e.preventDefault();
-    const target = channelName || search;
-    if (!target.trim()) return;
+  const searchChannel = (channel: string) => {
+    const target = channel.trim();
+    if (!target) return;
+    setSearch(target);
     setSearchedChannel(target);
     setShowSuggestions(false);
     loadEmotes({ channel: target, filter: 'all' });
@@ -158,14 +170,33 @@ export default function EmoteCheckerSection() {
         <p className="text-gray-400">Track additions and removals in monitored channels</p>
       </motion.div>
 
-      <div className="max-w-2xl mx-auto mb-10 relative" ref={suggestionRef}>
-        <form onSubmit={e => handleInitialSearch(e)} className="relative flex gap-2">
+      <div
+        className="max-w-2xl mx-auto mb-10 relative"
+        onBlur={e => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setShowSuggestions(false);
+        }}
+        onKeyDown={e => {
+          if (e.key === 'Escape') setShowSuggestions(false);
+        }}
+      >
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            searchChannel(search);
+          }}
+          className="flex gap-2"
+        >
           <input
             type="text"
             value={search}
+            autoComplete="off"
             onFocus={() => setShowSuggestions(true)}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search channel..."
+            onClick={() => setShowSuggestions(true)}
+            onChange={e => {
+              setSearch(e.target.value);
+              setShowSuggestions(true);
+            }}
+            placeholder="Enter a channel name..."
             className="w-full bg-gray-800 text-white px-6 py-4 rounded-lg border border-gray-700 focus:border-[#9146FF] outline-none transition-colors"
           />
           <button
@@ -176,29 +207,21 @@ export default function EmoteCheckerSection() {
           </button>
         </form>
 
-        <AnimatePresence>
-          {showSuggestions && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="absolute w-full mt-2 bg-gray-800 border border-gray-700 rounded-lg shadow-2xl z-50 max-h-60 overflow-y-auto"
-            >
-              {filteredChannels.map((channel, idx) => (
-                <div
-                  key={`${channel}-${idx}`}
-                  onClick={() => {
-                    setSearch(channel);
-                    handleInitialSearch(undefined, channel);
-                  }}
-                  className="p-4 hover:bg-[#9146FF]/20 cursor-pointer text-white border-b border-gray-700 last:border-0"
+        {visibleSuggestions.length > 0 && (
+          <ul className="absolute w-full mt-2 bg-gray-800 border border-gray-700 rounded-lg shadow-2xl z-50 overflow-hidden divide-y divide-gray-700">
+            {visibleSuggestions.map(channel => (
+              <li key={channel}>
+                <button
+                  type="button"
+                  onClick={() => searchChannel(channel)}
+                  className="w-full p-4 text-left text-white hover:bg-[#9146FF]/20 focus:bg-[#9146FF]/20 outline-none cursor-pointer"
                 >
                   {channel}
-                </div>
-              ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {loading && page === 1 ? (

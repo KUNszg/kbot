@@ -19,7 +19,6 @@ const ENDPOINTS: Endpoint[] = [
     description: 'Which services are online, and when each was last seen.'
   },
   { path: '/api/commands', description: 'Active commands with aliases, cooldowns and usage.' },
-  { path: '/api/channels', description: 'Channels with emote tracking.' },
   {
     path: '/api/emotes',
     description: 'Emotes added to or removed from a channel.',
