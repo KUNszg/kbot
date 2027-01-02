@@ -3,7 +3,6 @@ import getServiceConnector from '@/lib/serviceConnectorBridge';
 
 const MODULES = [
   { name: 'kbot-backend', label: 'Bot' },
-  { name: 'kbot-api', label: 'API' },
   { name: 'kbot-job-manager', label: 'Job Manager' },
   { name: 'update-emotes-list', label: 'Emote Updater' },
   { name: 'twitch-chat-message-logger', label: 'Chat Logger' },

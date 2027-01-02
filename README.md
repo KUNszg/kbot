@@ -39,7 +39,7 @@
 ## About
 
 KsyncBot (`kbot`) lives in Twitch chat and answers to the `kb` prefix. This repository holds the
-whole platform: the bot, its background workers, a REST API, the [kunszg.com](https://kunszg.com)
+whole platform: the bot, its background workers, the [kunszg.com](https://kunszg.com)
 website and the Kubernetes manifests that run it all.
 
 ```text
@@ -97,7 +97,6 @@ flowchart LR
     Logger[Message logger]
     Jobs[Job manager]
     Updater[Emote updater]
-    API[REST API]
     Web[Next.js website]
 
     MQ[[RabbitMQ]]
@@ -119,7 +118,6 @@ flowchart LR
     Browser --> Web
     Web <--> DB & Cache
     Web --> Spotify
-    API <--> DB & Cache
 ```
 
 ### Services
@@ -129,8 +127,7 @@ flowchart LR
 | Bot backend | `lib/commandManager.js`          | Reads chat, runs commands and sends responses                      |
 | Job manager | `lib/job-manager/taskManager.js` | Runs recurring tasks listed in the `global_tasks` table            |
 | Mirrors     | `lib/mirrors/mirrors.js`         | Runs one queue worker, selected with [`APP_NAME`](#mirror-workers) |
-| REST API    | `api/api.js`                     | Serves public endpoints and receives GitHub webhooks               |
-| Website     | `kbot-website/`                  | Next.js dashboard and its own API routes                           |
+| Website     | `kbot-website/`                  | Next.js dashboard, HTTP API and GitHub webhook receiver            |
 
 All Node.js services share `commons/`, which manages connections to MySQL, Redis, RabbitMQ, Twitch,
 Discord and WebSockets, and provides the data repositories.
@@ -147,7 +144,6 @@ Discord and WebSockets, and provides the data repositories.
 
 ```text
 kbot/
-├── api/             REST API, legacy pages and GitHub webhook handler
 ├── commons/         Shared service connectors and repositories
 ├── consts/          Bot responses, regular expressions and service settings
 ├── data/            Static data files
@@ -210,12 +206,6 @@ node lib/job-manager/taskManager.js                # Job manager
 APP_NAME=UPDATE_EMOTES_LIST node lib/mirrors/mirrors.js  # One mirror worker
 ```
 
-The API loads its routes relative to its own folder and listens on port 8080:
-
-```bash
-node api/api.js
-```
-
 > [!TIP]
 > Set `MODE=development` to make the bot join only its development channel. Without it, the bot
 > joins every channel in the database on Linux and macOS, or a few hardcoded channels on Windows.
@@ -253,7 +243,6 @@ variable, it takes precedence over the file.
 | `redisHost`, `redisPort`                                                          | Same names           | Redis connection                            |
 | `rabbitHostname`, `rabbitPort`, `rabbitUsername`, `rabbitPassword`, `rabbitVhost` | Same names           | RabbitMQ connection                         |
 | `githubAppAccessToken`                                                            | Same name            | GitHub API access for statistics            |
-| `webhook_github_secret`                                                           | –                    | Verifies GitHub webhook signatures          |
 | `lastfmApiKey`                                                                    | –                    | Last.fm account linking (legacy page)       |
 | `discord`                                                                         | `discord`            | Discord token (not used by the current bot) |
 
@@ -289,9 +278,11 @@ TWITCH_CLIENT_SECRET=
 SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
 GA_ID=
+GITHUB_WEBHOOK_SECRET=
 ```
 
-`GA_ID` is the Google Analytics ID. Register these redirect URLs with each provider, replacing the
+`GA_ID` is the Google Analytics ID. `GITHUB_WEBHOOK_SECRET` must match the secret of the GitHub
+webhook; without it, webhook requests are rejected. Register these redirect URLs with each provider, replacing the
 origin in production:
 
 - **Twitch:** `http://localhost:3000/api/auth/callback/twitch`
@@ -300,17 +291,21 @@ origin in production:
 
 ## HTTP API
 
-### Website API
+The website serves these public, read-only endpoints on `https://kunszg.com`:
 
-Public, read-only endpoints on `https://kunszg.com`:
+| Endpoint                           | Description                             |
+| ---------------------------------- | --------------------------------------- |
+| `GET /api/stats`                   | Usage, uptime and message rate          |
+| `GET /api/modules`                 | Online status of each service           |
+| `GET /api/commands`                | Active commands, aliases and usage      |
+| `GET /api/channels`                | Channels with emote tracking            |
+| `GET /api/emotes?search=<channel>` | Emote history for a channel             |
+| `GET /api/user?username=<name>`    | Username history; also accepts `userid` |
+| `GET /api/randomemote`             | Three random emotes                     |
+| `GET /api/healthcheck`             | Returns `OK` when the server is up      |
 
-| Endpoint                           | Description                        |
-| ---------------------------------- | ---------------------------------- |
-| `GET /api/stats`                   | Usage, uptime and message rate     |
-| `GET /api/modules`                 | Online status of each service      |
-| `GET /api/commands`                | Active commands, aliases and usage |
-| `GET /api/channels`                | Channels with emote tracking       |
-| `GET /api/emotes?search=<channel>` | Emote history for a channel        |
+`/api/user` and `/api/randomemote` are limited to 100 requests per minute per client. Users who opted
+out of `namechange` are not returned by `/api/user`.
 
 `/api/emotes` also accepts `view` (`added` or `removed`), `type` (`7tv`, `bttv` or `ffz`), `page`
 and `limit`.
@@ -319,20 +314,10 @@ and `limit`.
 curl "https://kunszg.com/api/emotes?search=forsen&type=bttv&limit=10"
 ```
 
-### Bot API
+### GitHub webhook
 
-Served by `api/api.js` on port 8080. Routes under `/api/` are limited to 100 requests per minute
-per client.
-
-| Endpoint                                        | Description                             |
-| ----------------------------------------------- | --------------------------------------- |
-| `GET /healthcheck`                              | Returns `OK` when the server is up      |
-| `GET /api/channels`                             | Channels the bot has joined             |
-| `GET /api/channels?details=true&channel=<name>` | Details for one channel                 |
-| `GET /api/stats`                                | Bot and repository statistics           |
-| `GET /api/user?username=<name>`                 | Username history; also accepts `userid` |
-| `GET /randomemote`                              | Three random emotes                     |
-| `POST /webhooks/github`                         | Signed GitHub webhook receiver          |
+`POST /webhooks/github` receives GitHub webhooks and announces them in the bot's own chat. Set the
+webhook content type to `application/json`.
 
 ## Development
 
@@ -369,13 +354,10 @@ be restarted to load a new file. A task stops after 10 consecutive failures.
 ### Tests and code style
 
 ```bash
-npm test                                  # API integration tests
+npm test                                  # Unit tests
 npx prettier --check "lib/**/*.js"        # Formatting
 cd kbot-website && npm run lint           # Website linting
 ```
-
-The integration tests need a configured `config.js` and live backing services. They are currently
-written for Windows and open their database tunnel with PuTTY (`puttyExecutable` in `config.js`).
 
 ## Deployment
 

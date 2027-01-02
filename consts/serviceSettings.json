@@ -31,10 +31,6 @@
       },
       "port": 30005
     },
-    "api": {
-      "name": "api",
-      "port": 30006
-    },
     "updateEmotesList": {
       "name": "updateEmotesList",
       "queues": {

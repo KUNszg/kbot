@@ -15,7 +15,6 @@ on:
         type: choice
         options:
           - kbot-backend
-          - kbot-api
           - kbot-website
           - kbot-job-manager
           - twitch-chat-message-logger
@@ -46,13 +45,6 @@ jobs:
               echo "extra_build_args=" >> "$GITHUB_OUTPUT"
               echo "deployment=kbot-backend" >> "$GITHUB_OUTPUT"
               echo "manifest=k8s/deployments/kbot-backend/kbot-backend-deployment.yaml" >> "$GITHUB_OUTPUT"
-              ;;
-            kbot-api)
-              echo "image=kbot-api" >> "$GITHUB_OUTPUT"
-              echo "dockerfile=api/Dockerfile" >> "$GITHUB_OUTPUT"
-              echo "extra_build_args=" >> "$GITHUB_OUTPUT"
-              echo "deployment=kbot-api" >> "$GITHUB_OUTPUT"
-              echo "manifest=k8s/deployments/kbot-api/kbot-api-deployment.yaml" >> "$GITHUB_OUTPUT"
               ;;
             kbot-website)
               echo "image=kbot-website" >> "$GITHUB_OUTPUT"

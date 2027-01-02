@@ -1,6 +1,6 @@
+import { queueChannelAction } from '../channelActions';
 import getServiceConnector from '../serviceConnectorBridge';
 
-const ACTION_QUEUE_KEY = 'kb:command-manager:channelActions';
 const ACTION_COOLDOWN_SECONDS = 10;
 
 // The name becomes part of a table name, which cannot be passed as a query parameter
@@ -82,14 +82,7 @@ export class ChannelModel {
   }
 
   private static async queueAction(action: 'join' | 'part', channel: string): Promise<void> {
-    const { redisClient } = await getServiceConnector();
-    const queueLength = await redisClient.sendCommand([
-      'RPUSH',
-      ACTION_QUEUE_KEY,
-      JSON.stringify({ action, channel })
-    ]);
-
-    if (queueLength === null) {
+    if (!(await queueChannelAction({ action, channel }))) {
       // The database is already updated, so the bot applies the change on its next restart
       console.error(`Failed to queue ${action} for channel ${channel}`);
     }
