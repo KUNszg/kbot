@@ -3,8 +3,11 @@ import getServiceConnector from '../serviceConnectorBridge';
 
 const ACTION_COOLDOWN_SECONDS = 10;
 
-// The name becomes part of a table name, which cannot be passed as a query parameter
+// The bot uses the name as part of a table name
 const CHANNEL_NAME_PATTERN = /^[a-z0-9_]{1,25}$/;
+
+// Views over kbot.channels and kbot.channels_logger, which this account cannot access directly
+type ChannelView = 'bot_channels' | 'bot_channels_logger';
 
 export class ChannelModel {
   /** Limits how often a user can change the bot's membership. Also blocks parallel requests. */
@@ -24,61 +27,56 @@ export class ChannelModel {
   static async findJoinedChannels(userId: string): Promise<string[]> {
     const { sqlClient } = await getServiceConnector();
     const rows = await sqlClient.query<{ channel: string }[]>(
-      'SELECT channel FROM kbot.channels WHERE userId = ?',
+      'SELECT channel FROM kbot_website.bot_channels WHERE userId = ? AND active = 1',
       [userId]
     );
     return rows.map(row => row.channel);
   }
 
-  /** Adds the channel to the bot and the chat logger, like the chat join command. */
+  /** Activates the channel for the bot and the chat logger. The bot creates the log table. */
   static async join(userId: string, channel: string): Promise<void> {
     if (!CHANNEL_NAME_PATTERN.test(channel)) throw new Error('Invalid channel name');
 
-    const { sqlClient } = await getServiceConnector();
-
-    await sqlClient.query(`
-      CREATE TABLE IF NOT EXISTS kbot.\`logs_${channel}\` (
-        ID INT(11) NOT NULL AUTO_INCREMENT,
-        username VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',
-        message LONGTEXT NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',
-        date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (ID) USING BTREE,
-        FULLTEXT INDEX message (message)
-      )
-      COLLATE='utf8mb4_general_ci'
-      ENGINE=InnoDB
-      ROW_FORMAT=COMPRESSED`);
-
-    const loggerRows = await sqlClient.query<unknown[]>(
-      'SELECT userId FROM kbot.channels_logger WHERE userId = ?',
-      [userId]
-    );
-    if (!loggerRows.length) {
-      await sqlClient.query(
-        'INSERT INTO kbot.channels_logger (channel, userId, added) VALUES (?, ?, CURRENT_TIMESTAMP)',
-        [channel, userId]
-      );
-    }
-
+    await this.activate('bot_channels_logger', userId, channel);
     // Last, because this row is what marks the bot as joined
-    await sqlClient.query(
-      'INSERT INTO kbot.channels (channel, userId, added) VALUES (?, ?, CURRENT_TIMESTAMP)',
-      [channel, userId]
-    );
+    await this.activate('bot_channels', userId, channel);
 
     await this.queueAction('join', channel);
   }
 
-  /** Removes the bot and the chat logger. Logs collected so far are kept. */
+  /** Deactivates the channel for the bot and the chat logger. Logs collected so far are kept. */
   static async part(userId: string, channels: string[]): Promise<void> {
     const { sqlClient } = await getServiceConnector();
 
-    await sqlClient.query('DELETE FROM kbot.channels_logger WHERE userId = ?', [userId]);
-    await sqlClient.query('DELETE FROM kbot.channels WHERE userId = ?', [userId]);
+    for (const view of ['bot_channels_logger', 'bot_channels'] satisfies ChannelView[]) {
+      await sqlClient.query(`UPDATE kbot_website.${view} SET active = 0 WHERE userId = ?`, [
+        userId
+      ]);
+    }
 
     for (const channel of channels) {
       await this.queueAction('part', channel);
     }
+  }
+
+  /** Reuses the row from an earlier join, with the current name in case the user changed it. */
+  private static async activate(
+    view: ChannelView,
+    userId: string,
+    channel: string
+  ): Promise<void> {
+    const { sqlClient } = await getServiceConnector();
+    const existingRows = await sqlClient.query<unknown[]>(
+      `SELECT userId FROM kbot_website.${view} WHERE userId = ? LIMIT 1`,
+      [userId]
+    );
+
+    await sqlClient.query(
+      existingRows.length
+        ? `UPDATE kbot_website.${view} SET channel = ?, active = 1 WHERE userId = ? LIMIT 1`
+        : `INSERT INTO kbot_website.${view} (channel, userId, added) VALUES (?, ?, CURRENT_TIMESTAMP)`,
+      [channel, userId]
+    );
   }
 
   private static async queueAction(action: 'join' | 'part', channel: string): Promise<void> {

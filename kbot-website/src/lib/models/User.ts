@@ -216,7 +216,7 @@ export class UserModel {
       const { sqlClient } = await getServiceConnector();
 
       const result = await sqlClient.query<WebsiteUserSetting[]>(
-        'SELECT id FROM kbot.channels WHERE userId = ?',
+        'SELECT userId FROM kbot_website.bot_channels WHERE userId = ? AND active = 1',
         [id]
       );
 

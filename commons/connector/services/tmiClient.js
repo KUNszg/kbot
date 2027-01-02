@@ -418,9 +418,13 @@ class TmiClient {
         channels = [_.get(owner, '0.username'), 'nymn', 'forsen'];
       } else {
         if (isLogger) {
-          channels = await this.service.sqlClient.query('SELECT * FROM channels_logger');
+          channels = await this.service.sqlClient.query(
+            'SELECT * FROM channels_logger WHERE active = 1'
+          );
         } else {
-          channels = await this.service.sqlClient.query('SELECT * FROM channels');
+          channels = await this.service.sqlClient.query(
+            'SELECT * FROM channels WHERE active = 1'
+          );
         }
         channels = channels.map(i => i.channel);
       }

@@ -75,7 +75,12 @@ function HomeContent() {
         ></div>
       )}
 
-      <main className="flex-1 p-6 md:p-8 bg-gray-800 overflow-auto text-white">
+      <main
+        // A scroll container would break the sticky navigation in the docs
+        className={`flex-1 min-w-0 p-6 md:p-8 bg-gray-800 text-white ${
+          activeSection === 'docs' ? 'overflow-x-clip' : 'overflow-auto'
+        }`}
+      >
         {activeSection === 'home' && (
           <div className="min-h-full flex flex-col justify-center gap-[clamp(1rem,10vh,14rem)] py-12">
             <HomeSection

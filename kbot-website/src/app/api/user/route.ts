@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 
     if (username) {
       const matches = await sqlClient.query<UserRow[]>(
-        'SELECT userId FROM kbot.user_list WHERE username = ? LIMIT 1',
+        'SELECT userId FROM kbot_website.user_list WHERE username = ? LIMIT 1',
         [username.toLowerCase()]
       );
       if (!matches.length) return errorResponse(404, 'user not found');
@@ -37,13 +37,13 @@ export async function GET(request: NextRequest) {
     }
 
     const history = await sqlClient.query<UserRow[]>(
-      'SELECT username, color, added FROM kbot.user_list WHERE userId = ? ORDER BY added',
+      'SELECT username, color, added FROM kbot_website.user_list WHERE userId = ? ORDER BY added',
       [userId]
     );
     if (!history.length) return errorResponse(404, 'user not found');
 
     const optOuts = await sqlClient.query(
-      'SELECT userId FROM kbot.optout WHERE command = ? AND userId = ? LIMIT 1',
+      'SELECT userId FROM kbot_website.optout WHERE command = ? AND userId = ? LIMIT 1',
       ['namechange', userId]
     );
     if (optOuts.length) {

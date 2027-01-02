@@ -51,7 +51,9 @@ function AccountContent() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
-  const [isBotJoined, setIsBotJoined] = useState(false);
+  // null until the status is known, so that a slow or failed check never looks like "not joined"
+  const [isBotJoined, setIsBotJoined] = useState<boolean | null>(null);
+  const [botStatusFailed, setBotStatusFailed] = useState(false);
 
   useEffect(() => {
     if (status === 'loading') return;
@@ -84,12 +86,12 @@ function AccountContent() {
           const result = await response.json();
           setIsBotJoined(!!result.account.isBotJoined);
         } else {
-          console.error(
-            'Failed to fetch account, wait a few moments or contact dev@kunszg.com for help.'
-          );
+          console.error('Failed to fetch account');
+          setBotStatusFailed(true);
         }
       } catch (error) {
         console.error('Error fetching account:', error);
+        setBotStatusFailed(true);
       }
     };
 
@@ -294,13 +296,17 @@ function AccountContent() {
               <div className="flex items-center mb-2">
                 <FiLink className="text-blue-500 mr-2" />
                 <h2 className="text-xl font-semibold text-white">
-                  {isBotJoined ? 'KsyncBot is on your channel' : 'Join bot to your Twitch channel'}
+                  {isBotJoined
+                    ? 'KsyncBot is on your channel'
+                    : 'Join bot to your Twitch channel'}
                 </h2>
               </div>
               <p className="text-gray-400 text-sm mb-4">
-                {isBotJoined
-                  ? 'You can remove the bot from your channel at any time.'
-                  : 'Add KsyncBot to your own channel and enjoy the features right away! The bot also logs chat messages and tracks emotes on channels it joins.'}
+                {botStatusFailed
+                  ? 'Could not check whether the bot is on your channel. Reload the page to try again.'
+                  : isBotJoined
+                    ? 'You can remove the bot from your channel at any time.'
+                    : 'Add KsyncBot to your own channel and enjoy the features right away! The bot also logs chat messages and tracks emotes on channels it joins.'}
               </p>
 
               {botNotice && (
@@ -325,10 +331,14 @@ function AccountContent() {
                 <button
                   type="button"
                   onClick={() => updateBotMembership('join')}
-                  disabled={updatingBot}
+                  disabled={updatingBot || isBotJoined === null}
                   className="w-full bg-blue-500 hover:bg-blue-700 cursor-pointer disabled:bg-blue-600/50 text-white py-2 px-4 rounded transition-colors mt-auto"
                 >
-                  {updatingBot ? 'Joining...' : 'Join channel'}
+                  {updatingBot
+                    ? 'Joining...'
+                    : isBotJoined === null && !botStatusFailed
+                      ? 'Checking status...'
+                      : 'Join channel'}
                 </button>
               )}
             </div>
