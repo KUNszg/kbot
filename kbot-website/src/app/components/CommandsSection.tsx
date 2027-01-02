@@ -18,43 +18,35 @@ interface Command {
 
 export default function CommandsSection() {
   const [commands, setCommands] = useState<Command[]>([]);
-  const [filteredCommands, setFilteredCommands] = useState<Command[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
+    const fetchCommands = async () => {
+      try {
+        const response = await fetch('/api/commands');
+        const data = await response.json();
+        if (data.commands) {
+          setCommands(data.commands);
+        }
+      } catch (error) {
+        console.error('Error fetching commands:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchCommands();
   }, []);
 
-  useEffect(() => {
-    if (searchTerm) {
-      const filtered = commands.filter(
+  const filteredCommands = searchTerm
+    ? commands.filter(
         cmd =>
           cmd.command.toLowerCase().includes(searchTerm.toLowerCase()) ||
           cmd.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           cmd.aliases?.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredCommands(filtered);
-    } else {
-      setFilteredCommands(commands);
-    }
-  }, [searchTerm, commands]);
-
-  const fetchCommands = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/commands');
-      const data = await response.json();
-      if (data.commands) {
-        setCommands(data.commands);
-        setFilteredCommands(data.commands);
-      }
-    } catch (error) {
-      console.error('Error fetching commands:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      )
+    : commands;
 
   const formatCooldown = (ms: number) => {
     if (ms < 1000) return `${ms}ms`;

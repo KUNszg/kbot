@@ -6,7 +6,6 @@ const MODULES = [
   { name: 'kbot-api', label: 'API' },
   { name: 'kbot-job-manager', label: 'Job Manager' },
   { name: 'update-emotes-list', label: 'Emote Updater' },
-  { name: 'reddit-live-thread-to-discord', label: 'Reddit → Discord' },
   { name: 'twitch-chat-message-logger', label: 'Chat Logger' },
   { name: 'twitch-chat-notice-logger', label: 'Notice Logger' },
   { name: 'twitch-chat-banphrased-message-logger', label: 'Banphrase Logger' },

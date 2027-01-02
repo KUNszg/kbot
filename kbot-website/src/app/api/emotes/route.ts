@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
     let dataQuery = `SELECT ID, channel, emote, url, type, emoteId, sevenTvId, date FROM kbot_website.${table} WHERE channel = ?`;
     let countQuery = `SELECT COUNT(*) as total FROM kbot_website.${table} WHERE channel = ?`;
-    const params: any[] = [search];
+    const params: string[] = [search];
 
     if (typeFilter && typeFilter !== 'all') {
       dataQuery += ` AND type = ?`;
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     dataQuery += ` ORDER BY date DESC LIMIT ${limit} OFFSET ${offset}`;
 
-    const emotes = await sqlClient.query<any[]>(dataQuery, params);
+    const emotes = await sqlClient.query<unknown[]>(dataQuery, params);
     const filteredCountResult = await sqlClient.query<{ total: number }[]>(countQuery, params);
 
     const typeCounts = await sqlClient.query<{ type: string; count: number }[]>(
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
       lastUpdate: updateResult[0]?.emotesUpdate || null,
       totalPages: Math.ceil(currentTotal / limit) || 1
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

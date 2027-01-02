@@ -32,6 +32,15 @@ export interface ConnectedApp {
   updated_at?: Date;
 }
 
+export interface WebsiteUser {
+  success: boolean;
+  account: object;
+}
+
+export interface WebsiteUserSetting {
+  id: number;
+}
+
 interface ConnectedAppRow extends Omit<ConnectedApp, 'permissions'> {
   permissions?: string | string[];
 }
@@ -40,7 +49,10 @@ export class UserModel {
   static async findById(id: string): Promise<User | null> {
     try {
       const { sqlClient } = await getServiceConnector();
-      const result = await sqlClient.query<User[]>('SELECT * FROM kbot_website.users WHERE id = ?', [id]);
+      const result = await sqlClient.query<User[]>(
+        'SELECT * FROM kbot_website.users WHERE id = ?',
+        [id]
+      );
       const rows = Array.isArray(result) ? result : [];
       return rows.length > 0 ? rows[0] : null;
     } catch (error) {
@@ -52,9 +64,10 @@ export class UserModel {
   static async findByTwitchId(twitchId: string): Promise<User | null> {
     try {
       const { sqlClient } = await getServiceConnector();
-      const result = await sqlClient.query<User[]>('SELECT * FROM kbot_website.users WHERE twitch_id = ?', [
-        twitchId
-      ]);
+      const result = await sqlClient.query<User[]>(
+        'SELECT * FROM kbot_website.users WHERE twitch_id = ?',
+        [twitchId]
+      );
       const rows = Array.isArray(result) ? result : [];
       return rows.length > 0 ? rows[0] : null;
     } catch (error) {
@@ -195,6 +208,22 @@ export class UserModel {
     } catch (error) {
       console.error('Error deleting user:', error);
       return false;
+    }
+  }
+
+  static async get(id: string): Promise<WebsiteUser | null> {
+    try {
+      const { sqlClient } = await getServiceConnector();
+
+      const result = await sqlClient.query<WebsiteUserSetting[]>(
+        'SELECT id FROM kbot.channels WHERE userId = ?',
+        [id]
+      );
+
+      return { success: true, account: { isBotJoined: result.length > 0 } };
+    } catch (error) {
+      console.error('Error getting user:', error);
+      return null;
     }
   }
 }

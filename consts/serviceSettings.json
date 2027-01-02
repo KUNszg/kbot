@@ -24,13 +24,6 @@
       },
       "port": 30003
     },
-    "redditLiveThreadToDiscord": {
-      "name": "redditLiveThreadToDiscord",
-      "queues": {
-        "KB_HANDLER_REDDIT_LIVETHREADS": "KB_HANDLER_REDDIT_LIVETHREADS"
-      },
-      "port": 30004
-    },
     "twitchChatBanphrasedMessageLogger": {
       "name": "twitchChatBanphrasedMessageLogger",
       "queues": {

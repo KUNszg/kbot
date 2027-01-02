@@ -16,6 +16,7 @@ import EmoteCheckerSection from '../components/EmoteCheckerSection';
 import DocsSection from '../components/DocsSection';
 import NiedzieleHandloweSection from '../components/TradingSundaysSection';
 import PrivacySection from '../components/PrivacySection';
+import EvolutionleSection from '../components/EvolutionleSection';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +63,6 @@ function HomeContent() {
 
       <Sidebar
         activeSection={activeSection}
-        setActiveSection={() => {}}
         session={session}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -109,6 +109,7 @@ function HomeContent() {
         {activeSection === 'docs' && <DocsSection />}
         {activeSection === 'privacy' && <PrivacySection />}
         {activeSection === 'side-projects/niedziele-handlowe' && <NiedzieleHandloweSection />}
+        {activeSection === 'side-projects/evolutionle' && <EvolutionleSection />}
       </main>
     </div>
   );

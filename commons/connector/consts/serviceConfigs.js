@@ -79,14 +79,5 @@ module.exports = {
     discordLogin: process.env.discord || creds.discord,
     retryLimit: 3,
     restTimeOffset: 500
-  },
-  redditConfig: {
-    userAgent: 'linux:ksyncbot:3.4.9 (by /u/kunszg)',
-    clientId: process.env.redditUID || creds.redditUID,
-    clientSecret: process.env.redditSecret || creds.redditSecret,
-    username: process.env.redditUsername || creds.redditUsername,
-    password: process.env.redditPassword || creds.redditPassword,
-    requestTimeout: 30000,
-    continueAfterRatelimitError: true
   }
 };

@@ -7,7 +7,6 @@ const services = {
   redis: require('./services/redisClient'),
   sql: require('./services/sqlClient'),
   tmi: require('./services/tmiClient'),
-  reddit: require('./services/redditClient'),
   discord: require('./services/discordClient'),
   websocket: require('./services/websocketClient')
 };
@@ -111,10 +110,6 @@ class ServiceConnector {
 
   get tmiClient() {
     return services.tmi.tmiClient;
-  }
-
-  get redditClient() {
-    return services.reddit.redditClient;
   }
 
   get discordClient() {

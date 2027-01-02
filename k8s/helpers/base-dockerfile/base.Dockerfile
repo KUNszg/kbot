@@ -4,4 +4,4 @@ WORKDIR /usr/src/app
 
 COPY package*.json ./
 
-RUN npm ci && npm cache clean --force [cite: 1]
+RUN npm ci && npm cache clean --force

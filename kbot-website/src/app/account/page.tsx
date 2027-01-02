@@ -46,6 +46,12 @@ function AccountContent() {
   const [connecting, setConnecting] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
+  const [updatingBot, setUpdatingBot] = useState(false);
+  const [botNotice, setBotNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [isBotJoined, setIsBotJoined] = useState(false);
 
   useEffect(() => {
     if (status === 'loading') return;
@@ -54,29 +60,48 @@ function AccountContent() {
       return;
     }
 
-    fetchConnectedApps();
-  }, [session, status, router]);
-
-  const fetchConnectedApps = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/connected-apps');
-      if (response.ok) {
-        const data = await response.json();
-        setConnectedApps(data.connectedApps || []);
-      } else {
-        console.error('Failed to fetch connected apps');
+    const fetchConnectedApps = async () => {
+      try {
+        const response = await fetch('/api/connected-apps');
+        if (response.ok) {
+          const data = await response.json();
+          setConnectedApps(data.connectedApps || []);
+        } else {
+          console.error('Failed to fetch connected apps');
+        }
+      } catch (error) {
+        console.error('Error fetching connected apps:', error);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Error fetching connected apps:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+
+    const fetchAccount = async () => {
+      try {
+        const response = await fetch('/api/account', { method: 'GET' });
+
+        if (response.ok) {
+          const result = await response.json();
+          setIsBotJoined(!!result.account.isBotJoined);
+        } else {
+          console.error(
+            'Failed to fetch account, wait a few moments or contact dev@kunszg.com for help.'
+          );
+        }
+      } catch (error) {
+        console.error('Error fetching account:', error);
+      }
+    };
+
+    fetchConnectedApps();
+    fetchAccount();
+  }, [session, status, router]);
 
   const connectSpotify = async () => {
     setConnecting('spotify');
     try {
+      // API route that redirects to Spotify, so the client router cannot handle it
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = '/api/spotify/connect';
     } catch (error) {
       console.error('Error connecting to Spotify:', error);
@@ -153,6 +178,51 @@ function AccountContent() {
     }
   };
 
+  const updateBotMembership = async (action: 'join' | 'leave') => {
+    if (
+      action === 'leave' &&
+      !confirm('Are you sure you want to remove KsyncBot from your channel?')
+    ) {
+      return;
+    }
+
+    setUpdatingBot(true);
+    setBotNotice(null);
+    try {
+      const response = await fetch('/api/account/join', {
+        method: action === 'join' ? 'POST' : 'DELETE'
+      });
+      const result = await response.json();
+
+      if (response.ok && result.success) {
+        setIsBotJoined(action === 'join');
+        setBotNotice({
+          type: 'success',
+          text:
+            action === 'join'
+              ? 'KsyncBot is joining your channel and will say hello in chat shortly.'
+              : 'KsyncBot is leaving your channel.'
+        });
+      } else {
+        setBotNotice({
+          type: 'error',
+          text:
+            response.status === 429
+              ? result.error
+              : 'Something went wrong. Wait a few moments or contact dev@kunszg.com for help.'
+        });
+      }
+    } catch (error) {
+      console.error('Error updating bot membership:', error);
+      setBotNotice({
+        type: 'error',
+        text: 'Something went wrong. Wait a few moments or contact dev@kunszg.com for help.'
+      });
+    } finally {
+      setUpdatingBot(false);
+    }
+  };
+
   const isSpotifyConnected = connectedApps.some(app => app.app_type === 'spotify');
 
   if (status === 'loading' || loading) {
@@ -220,6 +290,49 @@ function AccountContent() {
               </div>
             </div>
 
+            <div className="bg-gray-800 border border-blue-500/30 rounded-lg p-6 mt-6 flex-1 flex flex-col">
+              <div className="flex items-center mb-2">
+                <FiLink className="text-blue-500 mr-2" />
+                <h2 className="text-xl font-semibold text-white">
+                  {isBotJoined ? 'KsyncBot is on your channel' : 'Join bot to your Twitch channel'}
+                </h2>
+              </div>
+              <p className="text-gray-400 text-sm mb-4">
+                {isBotJoined
+                  ? 'You can remove the bot from your channel at any time.'
+                  : 'Add KsyncBot to your own channel and enjoy the features right away! The bot also logs chat messages and tracks emotes on channels it joins.'}
+              </p>
+
+              {botNotice && (
+                <p
+                  role="status"
+                  className={`text-sm mb-4 ${botNotice.type === 'success' ? 'text-green-400' : 'text-red-400'}`}
+                >
+                  {botNotice.text}
+                </p>
+              )}
+
+              {isBotJoined ? (
+                <button
+                  type="button"
+                  onClick={() => updateBotMembership('leave')}
+                  disabled={updatingBot}
+                  className="w-full bg-red-600 hover:bg-red-800 cursor-pointer disabled:bg-red-600/50 text-white py-2 px-4 rounded transition-colors mt-auto"
+                >
+                  {updatingBot ? 'Removing...' : 'Remove bot from channel'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => updateBotMembership('join')}
+                  disabled={updatingBot}
+                  className="w-full bg-blue-500 hover:bg-blue-700 cursor-pointer disabled:bg-blue-600/50 text-white py-2 px-4 rounded transition-colors mt-auto"
+                >
+                  {updatingBot ? 'Joining...' : 'Join channel'}
+                </button>
+              )}
+            </div>
+
             <div className="bg-gray-800 border border-red-500/30 rounded-lg p-6 mt-6 flex-1 flex flex-col">
               <div className="flex items-center mb-2">
                 <FiAlertTriangle className="text-red-500 mr-2" />
@@ -231,7 +344,7 @@ function AccountContent() {
               <button
                 onClick={unlinkAccount}
                 disabled={unlinking}
-                className="w-full bg-red-600 hover:bg-red-700 disabled:bg-red-600/50 text-white py-2 px-4 rounded transition-colors mt-auto"
+                className="w-full bg-red-600 hover:bg-red-800 cursor-pointer disabled:bg-red-600/50 text-white py-2 px-4 rounded transition-colors mt-auto"
               >
                 {unlinking ? 'Unlinking...' : 'Unlink Account'}
               </button>
@@ -296,7 +409,7 @@ function AccountContent() {
                           className="text-red-500 hover:text-red-600 transition-colors ml-4"
                           aria-label="Disconnect app"
                         >
-                          <FiTrash2 size={20} />
+                          <FiTrash2 size={20} className="cursor-pointer" />
                         </button>
                       </div>
                     </motion.div>

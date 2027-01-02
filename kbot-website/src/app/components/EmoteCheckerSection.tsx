@@ -22,10 +22,19 @@ interface Emote {
   date: string;
 }
 
+type ViewMode = 'added' | 'removed';
+type EmoteFilter = 'all' | 'bttv' | 'ffz' | 'sevenTv';
+
+interface LoadEmotesOptions {
+  channel?: string;
+  view?: ViewMode;
+  filter?: EmoteFilter;
+  targetPage?: number;
+}
+
 export default function EmoteCheckerSection() {
   const [search, setSearch] = useState('');
   const [monitoredChannels, setMonitoredChannels] = useState<string[]>([]);
-  const [filteredChannels, setFilteredChannels] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchedChannel, setSearchedChannel] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,8 +48,8 @@ export default function EmoteCheckerSection() {
     sevenTv: 0
   });
   const [lastUpdate, setLastUpdate] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'added' | 'removed'>('added');
-  const [activeFilter, setActiveFilter] = useState<'all' | 'bttv' | 'ffz' | 'sevenTv'>('all');
+  const [viewMode, setViewMode] = useState<ViewMode>('added');
+  const [activeFilter, setActiveFilter] = useState<EmoteFilter>('all');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const suggestionRef = useRef<HTMLDivElement>(null);
@@ -59,26 +68,28 @@ export default function EmoteCheckerSection() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    setFilteredChannels(
-      monitoredChannels.filter(c => c.toLowerCase().includes(search.toLowerCase()))
-    );
-  }, [search, monitoredChannels]);
+  const filteredChannels = monitoredChannels.filter(c =>
+    c.toLowerCase().includes(search.toLowerCase())
+  );
 
-  useEffect(() => {
-    if (searchedChannel) fetchData(page);
-  }, [page, viewMode, activeFilter]);
+  // Applies the given view, filter and page, then loads matching emotes for the channel
+  const loadEmotes = async ({
+    channel = searchedChannel,
+    view = viewMode,
+    filter = activeFilter,
+    targetPage = 1
+  }: LoadEmotesOptions) => {
+    setViewMode(view);
+    setActiveFilter(filter);
+    setPage(targetPage);
+    if (!channel) return;
 
-  const fetchData = async (targetPage: number, overrideChannel?: string) => {
-    const channel = overrideChannel || searchedChannel;
     setLoading(true);
     try {
       const typeParam =
-        activeFilter !== 'all'
-          ? `&type=${activeFilter === 'sevenTv' ? '7tv' : activeFilter}`
-          : '';
+        filter !== 'all' ? `&type=${filter === 'sevenTv' ? '7tv' : filter}` : '';
       const res = await fetch(
-        `/api/emotes?search=${encodeURIComponent(channel.toLowerCase())}&page=${targetPage}&limit=50&view=${viewMode}${typeParam}`
+        `/api/emotes?search=${encodeURIComponent(channel.toLowerCase())}&page=${targetPage}&limit=50&view=${view}${typeParam}`
       );
       const data = await res.json();
       setEmotes(data.emotes || []);
@@ -98,24 +109,19 @@ export default function EmoteCheckerSection() {
     if (!target.trim()) return;
     setSearchedChannel(target);
     setShowSuggestions(false);
-    setPage(1);
-    setActiveFilter('all');
-    fetchData(1, target);
+    loadEmotes({ channel: target, filter: 'all' });
   };
 
   const toggleFilter = (filter: 'bttv' | 'ffz' | 'sevenTv') => {
-    setPage(1);
-    setActiveFilter(prev => (prev === filter ? 'all' : filter));
+    loadEmotes({ filter: activeFilter === filter ? 'all' : filter });
   };
 
   const handleViewChange = (mode: 'added' | 'removed') => {
-    setViewMode(mode);
-    setPage(1);
-    setActiveFilter('all');
+    loadEmotes({ view: mode, filter: 'all' });
   };
 
   const getProviderUrl = (emote: Emote) => {
-    const isVal = (v: any) => v && v !== '\\N' && v !== 'null';
+    const isVal = (v: string | null) => v && v !== '\\N' && v !== 'null';
     if (emote.type === '7tv' && isVal(emote.sevenTvId))
       return `https://7tv.app/emotes/${emote.sevenTvId}`;
     if (emote.type === 'ffz' && isVal(emote.emoteId))
@@ -252,7 +258,7 @@ export default function EmoteCheckerSection() {
               >
                 <FiFilter /> Filtering by {activeFilter.toUpperCase()}
                 <button
-                  onClick={() => setActiveFilter('all')}
+                  onClick={() => loadEmotes({ filter: 'all' })}
                   className="ml-1 hover:text-white cursor-pointer font-bold"
                 >
                   ✕
@@ -330,7 +336,7 @@ export default function EmoteCheckerSection() {
           <div className="flex items-center justify-center gap-6 mt-10">
             <button
               disabled={page === 1}
-              onClick={() => setPage(p => p - 1)}
+              onClick={() => loadEmotes({ targetPage: page - 1 })}
               className="p-3 rounded-lg bg-gray-800 text-white border border-gray-700 disabled:opacity-20 cursor-pointer hover:bg-gray-700"
             >
               <FiChevronLeft size={24} />
@@ -341,7 +347,7 @@ export default function EmoteCheckerSection() {
             </div>
             <button
               disabled={page === totalPages}
-              onClick={() => setPage(p => p + 1)}
+              onClick={() => loadEmotes({ targetPage: page + 1 })}
               className="p-3 rounded-lg bg-gray-800 text-white border border-gray-700 disabled:opacity-20 cursor-pointer hover:bg-gray-700"
             >
               <FiChevronRight size={24} />
@@ -352,7 +358,7 @@ export default function EmoteCheckerSection() {
         searchedChannel &&
         !loading && (
           <div className="text-center text-gray-500 py-20 italic bg-gray-900/50 rounded-xl border border-dashed border-gray-800">
-            No records found for "{searchedChannel}"
+            No records found for &ldquo;{searchedChannel}&rdquo;
           </div>
         )
       )}

@@ -11,6 +11,7 @@ export interface SqlClientInterface {
 
 export interface RedisClientInterface {
   get(key: string): Promise<unknown>;
+  sendCommand(args: string[]): Promise<unknown>;
   isConnected: boolean;
 }
 

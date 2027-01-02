@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { signIn, signOut, useSession } from 'next-auth/react';
 import { FiX, FiChevronDown, FiChevronRight, FiLogOut, FiUser } from 'react-icons/fi';
 import { Session } from 'next-auth';
@@ -9,7 +9,6 @@ import { useState } from 'react';
 
 interface SidebarProps {
   activeSection: string;
-  setActiveSection: (section: string) => void;
   session: Session | null;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
@@ -17,7 +16,6 @@ interface SidebarProps {
 
 export default function Sidebar({
   activeSection,
-  setActiveSection,
   session,
   sidebarOpen,
   setSidebarOpen
@@ -30,7 +28,8 @@ export default function Sidebar({
   const mainSections = ['home', 'commands', 'emotechecker', 'docs', 'privacy'];
 
   const sideProjects = [
-    { id: 'side-projects/niedziele-handlowe', label: 'Niedziele Handlowe' }
+    { id: 'side-projects/niedziele-handlowe', label: 'Niedziele Handlowe' },
+    { id: 'side-projects/evolutionle', label: 'Evolutionle' }
   ];
 
   const handleSectionClick = (section: string) => {

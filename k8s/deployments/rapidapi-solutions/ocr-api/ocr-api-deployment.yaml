@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ocr-api
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ocr-api
+  template:
+    metadata:
+      labels:
+        app: ocr-api
+    spec:
+      initContainers:
+        - name: fetch-model
+          image: curlimages/curl:8.10.1
+          securityContext:
+            runAsUser: 0
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cd /models
+              echo "$MODELS" | while read -r file sha url; do
+                echo "$sha  $file" | sha256sum -c - 2>/dev/null && continue
+                curl -fL --retry 5 -C - -o "$file.part" "$url"
+                mv "$file.part" "$file"
+                echo "$sha  $file" | sha256sum -c -
+              done
+          env:
+            - name: MODELS
+              value: |-
+                Qwen3.5-4B-Q4_K_M.gguf 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4 https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf
+                cohere-transcribe-2.0-Q8_0.gguf 5f116bff673ecc27741874ee67d1a21e81afac19ea6bdf0444a49d91dbf1077b https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/cohere-transcribe-2.0-Q8_0.gguf
+                mmproj-cohere-transcribe-2.0-Q8_0.gguf 0e454afa0be67a1bd0b9bd9ee04ddd3edaec613a0ba709d0ef9b067000b94a7a https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/mmproj-cohere-transcribe-2.0-Q8_0.gguf
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      containers:
+        - name: ocr-api
+          image: docker-registry.app.kunszg.com/ocr-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          env:
+            - name: RAPIDAPI_PROXY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ocr-api
+                  key: rapidapi-proxy-secret
+            - name: LLM_URL
+              value: http://127.0.0.1:8080
+            - name: SPEECH_URL
+              value: http://127.0.0.1:8081
+            - name: OCR_THREADS
+              value: "4"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 3Gi
+        - name: llm
+          image: ghcr.io/ggml-org/llama.cpp:server-v1.2.0@sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca
+          args: ["-m", "/models/Qwen3.5-4B-Q4_K_M.gguf", "--host", "127.0.0.1", "--port", "8080", "-c", "8192", "-np", "1", "-t", "10", "--jinja", "--no-webui"]
+          startupProbe:
+            exec:
+              command: ["curl", "-sf", "http://127.0.0.1:8080/health"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 3Gi
+            limits:
+              cpu: "10"
+              memory: 6Gi
+        - name: speech
+          image: ghcr.io/ggml-org/llama.cpp:server-v1.2.0@sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca
+          args: ["-m", "/models/cohere-transcribe-2.0-Q8_0.gguf", "--mmproj", "/models/mmproj-cohere-transcribe-2.0-Q8_0.gguf", "--host", "127.0.0.1", "--port", "8081", "-np", "1", "-t", "4", "--no-webui"]
+          startupProbe:
+            exec:
+              command: ["curl", "-sf", "http://127.0.0.1:8081/health"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 3Gi
+            limits:
+              cpu: "4"
+              memory: 5Gi
+      imagePullSecrets:
+        - name: regcred-v1
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: ocr-api-llm-models

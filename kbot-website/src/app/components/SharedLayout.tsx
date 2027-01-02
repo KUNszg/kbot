@@ -24,7 +24,6 @@ export default function SharedLayout({ children }: SharedLayoutProps) {
 
       <Sidebar
         activeSection=""
-        setActiveSection={() => {}}
         session={session}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}

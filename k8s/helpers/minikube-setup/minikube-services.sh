@@ -29,6 +29,7 @@ port_forward_retry "svc/mysql" "3306:3306" &
 port_forward_retry "svc/kbot-api" "8080:8080" &
 port_forward_retry "svc/kbot-website-service" "40100:40100" &
 port_forward_retry "svc/ads-scraper" "8510:8510" &
+port_forward_retry "svc/ocr-api" "8511:8511" &
 port_forward_retry "svc/grafana" "3005:3005" "logging" &
 
 minikube mount "$HOME_DIR/musicbot/music-bot-github:/home/docker/musicbot" &

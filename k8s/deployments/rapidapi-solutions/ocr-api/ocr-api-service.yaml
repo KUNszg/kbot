@@ -1,0 +1,14 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: ocr-api
+  labels:
+    app: ocr-api
+spec:
+  ports:
+    - protocol: TCP
+      port: 8511
+      targetPort: 8000
+  selector:
+    app: ocr-api
+  type: NodePort

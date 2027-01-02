@@ -3,7 +3,7 @@
 import _ from 'lodash';
 import moment from 'moment';
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FiCalendar, FiClock, FiShoppingCart } from 'react-icons/fi';
 import 'moment/locale/pl';
 
@@ -103,110 +103,111 @@ const translations: Record<string, Translations> = {
   }
 };
 
-export default function TradingSundaysSection() {
-  const [workingSundays, setWorkingSundays] = useState<WorkingSunday[]>([]);
-  const [nextWorkingSunday, setNextWorkingSunday] = useState<WorkingSunday | null>(null);
-  const [timeUntilNext, setTimeUntilNext] = useState<string>('');
-  const [language, setLanguage] = useState<string>('en');
-  const [isClient, setIsClient] = useState(false);
+const subscribeToLanguage = (onChange: () => void) => {
+  window.addEventListener('languagechange', onChange);
+  return () => window.removeEventListener('languagechange', onChange);
+};
 
-  useEffect(() => {
-    setIsClient(true);
-    const browserLang = navigator.language.toLowerCase();
-    const lang = browserLang.startsWith('pl') ? 'pl' : 'en';
-    setLanguage(lang);
-    moment.locale(lang);
-  }, []);
+const getBrowserLanguage = () =>
+  navigator.language.toLowerCase().startsWith('pl') ? 'pl' : 'en';
 
-  useEffect(() => {
-    const getEasterSunday = (year: number): Date => {
-      const a = year % 19,
-        b = Math.floor(year / 100),
-        c = year % 100,
-        d = Math.floor(b / 4),
-        e = b % 4,
-        f = Math.floor((b + 8) / 25),
-        g = Math.floor((b - f + 1) / 3),
-        h = (19 * a + b - d - g + 15) % 30,
-        i = Math.floor(c / 4),
-        k = c % 4,
-        l = (32 + 2 * e + 2 * i - h - k) % 7,
-        m = Math.floor((a + 11 * h + 22 * l) / 451);
-      const month = Math.floor((h + l - 7 * m + 114) / 31) - 1,
-        day = ((h + l - 7 * m + 114) % 31) + 1;
-      return new Date(year, month, day);
-    };
+const calculateWorkingSundays = () => {
+  const getEasterSunday = (year: number): Date => {
+    const a = year % 19,
+      b = Math.floor(year / 100),
+      c = year % 100,
+      d = Math.floor(b / 4),
+      e = b % 4,
+      f = Math.floor((b + 8) / 25),
+      g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30,
+      i = Math.floor(c / 4),
+      k = c % 4,
+      l = (32 + 2 * e + 2 * i - h - k) % 7,
+      m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31) - 1,
+      day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month, day);
+  };
 
-    const getSundaysBeforeChristmas = (year: number): Date[] => {
-      const christmas = moment([year, 11, 25]);
-      let currentSunday = christmas.clone().day(0);
-      if (currentSunday.isSame(christmas, 'day')) currentSunday.subtract(7, 'days');
-      return _.times(3, (i: number) =>
-        currentSunday
-          .clone()
-          .subtract(i * 7, 'days')
-          .toDate()
-      ).reverse();
-    };
+  const getSundaysBeforeChristmas = (year: number): Date[] => {
+    const christmas = moment([year, 11, 25]);
+    const currentSunday = christmas.clone().day(0);
+    if (currentSunday.isSame(christmas, 'day')) currentSunday.subtract(7, 'days');
+    return _.times(3, (i: number) =>
+      currentSunday
+        .clone()
+        .subtract(i * 7, 'days')
+        .toDate()
+    ).reverse();
+  };
 
-    const sundays: WorkingSunday[] = [];
-    const currentYear = moment().year();
+  const sundays: WorkingSunday[] = [];
+  const currentYear = moment().year();
 
-    _.times(2, (i: number) => {
-      const year = currentYear + i;
-      sundays.push({
-        date: moment([year, 0]).endOf('month').day(0).toDate(),
-        description: 'Last Sunday of January'
-      });
-      sundays.push({
-        date: moment(getEasterSunday(year)).subtract(7, 'days').toDate(),
-        description: 'Sunday before Easter'
-      });
-      sundays.push({
-        date: moment([year, 3]).endOf('month').day(0).toDate(),
-        description: 'Last Sunday of April'
-      });
-      sundays.push({
-        date: moment([year, 5]).endOf('month').day(0).toDate(),
-        description: 'Last Sunday of June'
-      });
-      sundays.push({
-        date: moment([year, 7]).endOf('month').day(0).toDate(),
-        description: 'Last Sunday of August'
-      });
-
-      const christmasSundays = getSundaysBeforeChristmas(year);
-      if (year >= 2025) {
-        const desc = ['Third', 'Second', 'First'];
-        christmasSundays.forEach((s, idx) =>
-          sundays.push({ date: s, description: `${desc[idx]} Sunday before Christmas` })
-        );
-      } else {
-        const desc = ['Second', 'First'];
-        christmasSundays
-          .slice(1)
-          .forEach((s, idx) =>
-            sundays.push({ date: s, description: `${desc[idx]} Sunday before Christmas` })
-          );
-      }
+  _.times(2, (i: number) => {
+    const year = currentYear + i;
+    sundays.push({
+      date: moment([year, 0]).endOf('month').day(0).toDate(),
+      description: 'Last Sunday of January'
+    });
+    sundays.push({
+      date: moment(getEasterSunday(year)).subtract(7, 'days').toDate(),
+      description: 'Sunday before Easter'
+    });
+    sundays.push({
+      date: moment([year, 3]).endOf('month').day(0).toDate(),
+      description: 'Last Sunday of April'
+    });
+    sundays.push({
+      date: moment([year, 5]).endOf('month').day(0).toDate(),
+      description: 'Last Sunday of June'
+    });
+    sundays.push({
+      date: moment([year, 7]).endOf('month').day(0).toDate(),
+      description: 'Last Sunday of August'
     });
 
-    const now = moment();
-    const uniqueSundays = _.chain(sundays)
-      .uniqBy(s => moment(s.date).format('YYYY-MM-DD'))
-      .filter(s => moment(s.date).isSameOrAfter(moment().startOf('year')))
-      .sortBy(s => moment(s.date).valueOf())
-      .value();
+    const christmasSundays = getSundaysBeforeChristmas(year);
+    if (year >= 2025) {
+      const desc = ['Third', 'Second', 'First'];
+      christmasSundays.forEach((s, idx) =>
+        sundays.push({ date: s, description: `${desc[idx]} Sunday before Christmas` })
+      );
+    } else {
+      const desc = ['Second', 'First'];
+      christmasSundays
+        .slice(1)
+        .forEach((s, idx) =>
+          sundays.push({ date: s, description: `${desc[idx]} Sunday before Christmas` })
+        );
+    }
+  });
 
-    const futureSundays = uniqueSundays.filter(s => moment(s.date).isSameOrAfter(now));
-    const pastSundays = uniqueSundays.filter(s => moment(s.date).isBefore(now));
+  const now = moment();
+  const uniqueSundays = _.chain(sundays)
+    .uniqBy(s => moment(s.date).format('YYYY-MM-DD'))
+    .filter(s => moment(s.date).isSameOrAfter(moment().startOf('year')))
+    .sortBy(s => moment(s.date).valueOf())
+    .value();
 
-    setWorkingSundays([..._.takeRight(pastSundays, 2), ...futureSundays]);
-    setNextWorkingSunday(_.find(futureSundays, s => moment(s.date).isAfter(now)) || null);
-  }, [language]);
+  const futureSundays = uniqueSundays.filter(s => moment(s.date).isSameOrAfter(now));
+  const pastSundays = uniqueSundays.filter(s => moment(s.date).isBefore(now));
+
+  return {
+    workingSundays: [..._.takeRight(pastSundays, 2), ...futureSundays],
+    nextWorkingSunday: _.find(futureSundays, s => moment(s.date).isAfter(now)) || null
+  };
+};
+
+export default function TradingSundaysSection() {
+  // null while rendering on the server, where the browser language is unknown
+  const language = useSyncExternalStore(subscribeToLanguage, getBrowserLanguage, () => null);
+  const [{ workingSundays, nextWorkingSunday }] = useState(calculateWorkingSundays);
+  const [timeUntilNext, setTimeUntilNext] = useState<string>('');
 
   useEffect(() => {
-    if (!nextWorkingSunday) return;
+    if (!nextWorkingSunday || !language) return;
     const updateCountdown = () => {
       const now = moment();
       const target = moment(nextWorkingSunday.date);
@@ -225,7 +226,7 @@ export default function TradingSundaysSection() {
     return () => clearInterval(interval);
   }, [nextWorkingSunday, language]);
 
-  if (!isClient) return null;
+  if (!language) return null;
 
   const t = translations[language];
   const translateDescription = (d: string): string => {
@@ -265,7 +266,7 @@ export default function TradingSundaysSection() {
           </div>
           <div className="text-center mb-6">
             <p className="text-3xl font-bold text-white mb-2">
-              {moment(nextWorkingSunday.date).format('dddd, LL')}
+              {moment(nextWorkingSunday.date).locale(language).format('dddd, LL')}
             </p>
             <p className="text-lg text-blue-100">
               {translateDescription(nextWorkingSunday.description)}
@@ -313,7 +314,7 @@ export default function TradingSundaysSection() {
                       <p
                         className={`font-semibold ${isNext ? 'text-white' : isPast ? 'text-gray-400' : 'text-white'}`}
                       >
-                        {moment(sunday.date).format('dddd, LL')}
+                        {moment(sunday.date).locale(language).format('dddd, LL')}
                       </p>
                       <p
                         className={`text-sm ${isNext ? 'text-white/80' : isPast ? 'text-gray-500' : 'text-gray-400'}`}
